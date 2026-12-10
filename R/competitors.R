@@ -1,6 +1,7 @@
 # Competing methods: TGP, DGP VEC (deepgp), SVecchia (scaled Vecchia), SPGP, JGP, laGP, and a
 # global Vecchia GP (SGV). run_baseline(method, data, settings, outdir) fits one method and
-# returns the predictive mean and 300 predictive draws of the latent function at data$Xt.
+# returns the predictive mean and 300 predictive draws of the latent function at data$Xt
+# (the 10-dimensional TGP fits keep the draws of the paper's runs; see .bl_tgp_ns10).
 .baseline_root <- local({
   files <- vapply(sys.frames(), function(f) if (is.null(f$ofile)) "" else f$ofile, "")
   files <- files[basename(files) == "competitors.R"]
@@ -159,8 +160,52 @@ baseline_dependencies <- function(methods = names(.baseline_packages), python = 
        response_variance = kv * rng^2, noise = noise * rng^2)
 }
 
+# The 10-dimensional TGP fits of Section 4.4 and Supplement C.4 used tgp's default mean (linear)
+# and tree prior (0.5, 2) and kept every state of the chain. The test inputs were predicted by a
+# predict() continuation thinned to about 300 states, with one draw per state from the kriging
+# mean and the kriging variance as tgp returns it, which includes the nugget. Scores of draws
+# from the same states and normal variates with the nugget removed go to tgp_latent_scores.csv.
+.bl_tgp_ns10 <- function(data, s, outdir) {
+  bte <- if (s$smoke) c(10L, 40L, 1L) else c(2000L, 7000L, 1L)
+  work <- tempfile("tgp_", tmpdir = outdir)
+  dir.create(work); old <- setwd(work)
+  on.exit({ setwd(old); unlink(work, recursive = TRUE) }, add = TRUE)
+  set.seed(data$rep + 51000L)
+  ft <- system.time({
+    fit <- tgp::btgp(data$X, data$y, corr = "matern", nu = s$nu, BTE = bte, trace = TRUE, verb = 0)
+  })[["elapsed"]]
+  kept <- floor((bte[2] - bte[1]) / bte[3]) + 1
+  pred_bte <- c(bte[1], bte[2], bte[3] * if (kept > 300) ceiling(kept / 300) else 1)
+  pt <- system.time({
+    pr <- stats::predict(fit, XX = data$Xt, krige = TRUE, zcov = FALSE, trace = TRUE,
+                         MAP = FALSE, BTE = pred_bte, verb = 0)
+    undo <- tgp:::mean0.range1(fit$Z)$undo
+    km <- apply(pr$trace$preds$ZZ.km, 1, tgp:::undo.mean0.range1, undo)
+    kv <- apply(pr$trace$preds$ZZ.ks2, 1, tgp:::undo.mean0.range1, undo, nomean = TRUE, s2 = TRUE)
+    mu <- rowMeans(km)
+    set.seed(data$rep + 24000L)
+    z <- matrix(stats::rnorm(length(km)), nrow = nrow(km))
+    draws <- km + sqrt(pmax(kv, 0)) * z
+  })[["elapsed"]]
+  tryCatch({
+    noise <- vapply(pr$trace$XX, function(p) as.numeric(p$s2 * p$nug), numeric(ncol(km)))
+    noise <- apply(noise, 1, tgp:::undo.mean0.range1, undo, nomean = TRUE, s2 = TRUE)
+    if (!identical(dim(noise), dim(km))) stop("noise trace dimensions")
+    latent <- km + sqrt(pmax(kv - noise, 0)) * z
+    utils::write.csv(data.frame(as.list(metric_values(data$truth, mu, latent)),
+                                MeanNoiseVariance = mean(noise)),
+                     file.path(outdir, "tgp_latent_scores.csv"), row.names = FALSE)
+  }, error = function(e) message("tgp_latent_scores.csv not written: ", conditionMessage(e)))
+  list(mean = mu, draws = draws, fit_s = ft, pred_s = pt,
+       settings = list(BTE = bte, predict_BTE = pred_bte, retained_trace_states = ncol(km),
+                       corr = "matern", meanfn = "linear", tree = c(0.5, 2), package_version = "2.4-23",
+                       draws = "one per state; kriging variance including the nugget"))
+}
+
 .bl_tgp <- function(data, s, outdir) {
   if (utils::packageVersion("tgp") != "2.4.23") stop("TGP nugget audit is pinned to tgp 2.4-23; re-audit a different version.")
+  if (data$experiment %in% c("ns10_axis", "ns10_rotated") && is.null(s$tgp_corr))
+    return(.bl_tgp_ns10(data, s, outdir))
   bte <- .bl_tgp_bte(s$smoke)
   tgp_corr <- if (is.null(s$tgp_corr)) "matern" else s$tgp_corr
   if (!tgp_corr %in% c("matern", "expsep", "exp")) stop("Unsupported TGP correlation: ", tgp_corr)
@@ -570,7 +615,7 @@ run_baseline <- function(method, data, settings, outdir) {
     runner <- get(paste0(".bl_", method), mode = "function")
     result <- runner(data, s, outdir)
     if (!is.numeric(result$mean) || length(result$mean) != nrow(data$Xt) ||
-        !is.matrix(result$draws) || !identical(dim(result$draws), c(nrow(data$Xt), 300L)) ||
+        !is.matrix(result$draws) || nrow(result$draws) != nrow(data$Xt) || ncol(result$draws) < 20L ||
         any(!is.finite(result$mean)) || any(!is.finite(result$draws)) ||
         any(!is.finite(c(result$fit_s, result$pred_s))) || any(c(result$fit_s, result$pred_s) < 0)) stop("Baseline violated the finite prediction contract")
     result$settings <- utils::modifyList(s, result$settings)
