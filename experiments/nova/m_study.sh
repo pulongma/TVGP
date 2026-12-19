@@ -6,6 +6,7 @@
 #   bash experiments/nova/m_study.sh check   # reduced sizes, replication 1 of every arm
 #   bash experiments/nova/m_study.sh full    # replications 1-10
 #
+# JR=a,b,g_min passes --jr a,b,g_min to experiments/run.R (the paper's fits use JR=0.2,1,0).
 # Run from an unmodified snapshot of this repository; RUN_DIR may be set to choose the output.
 set -euo pipefail
 SNAP="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -17,7 +18,8 @@ command -v sbatch >/dev/null || { echo "sbatch is unavailable." >&2; exit 1; }
 RUN_DIR="${RUN_DIR:-/lustre/hdd/LAS/plma-lab/cye/tvgp_revision2/runs/m_study_${MODE}_$(date +%Y%m%d_%H%M%S)}"
 [[ ! -e "$RUN_DIR" ]] || { echo "Run already exists: $RUN_DIR" >&2; exit 1; }
 mkdir -p "$RUN_DIR/logs"
-export SNAP RUN_DIR MODE
+JR="${JR:-}"
+export SNAP RUN_DIR MODE JR
 common=(--parsable --export=ALL --no-requeue --cpus-per-task=4 --mem=6G --time="$walltime")
 task="$SNAP/experiments/nova/m_task.sh"
 submit() { local id; id=$(sbatch "${common[@]}" "$@"); echo "${id%%;*}"; }
@@ -35,6 +37,7 @@ for m in 15 60; do
   printf 'relearn,%s,%s\n' "$m" "$id" >> "$RUN_DIR/jobs.csv"
 done
 git -C "$SNAP" rev-parse HEAD > "$RUN_DIR/commit.txt"
+printf '%s\n' "$JR" > "$RUN_DIR/jr.txt"
 env | grep '^SBATCH_' > "$RUN_DIR/sbatch_env.txt" || true
 cat "$RUN_DIR/jobs.csv"
 echo "Results: $RUN_DIR"

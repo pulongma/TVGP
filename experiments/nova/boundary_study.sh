@@ -16,7 +16,7 @@ case "$MODE" in check) REPS=1-1; walltime=00:30:00;; full) REPS=1-10; walltime=0
 : "${EXPERIMENT:?Set EXPERIMENT.}" "${TVGP_TEMPLATE:?Set TVGP_TEMPLATE.}"
 ARMS="${ARMS:-}"; DATA_TEMPLATE="${DATA_TEMPLATE:-}"
 f="$(printf "$TVGP_TEMPLATE" 1)/fitted_population.rds"
-[[ -f "$f" ]] || { echo "Missing $f" >&2; exit 1; }
+[[ -n "${SBATCH_DEPENDENCY:-}" || -f "$f" ]] || { echo "Missing $f" >&2; exit 1; }
 command -v sbatch >/dev/null || { echo "sbatch is unavailable." >&2; exit 1; }
 [[ -z "$(git -C "$SNAP" status --porcelain)" ]] || { echo "The snapshot has uncommitted changes." >&2; exit 1; }
 RUN_DIR="${RUN_DIR:-/lustre/hdd/LAS/plma-lab/cye/tvgp_revision2/runs/boundary_${EXPERIMENT}_${MODE}_$(date +%Y%m%d_%H%M%S)}"

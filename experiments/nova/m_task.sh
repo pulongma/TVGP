@@ -15,6 +15,7 @@ mkdir -p "$TVGP_CPP_CACHE"
 r=$(printf '%03d' "$rep")
 extra=()
 [[ "$MODE" == check ]] && extra+=(--size 400,200 --particles 200)
+[[ -n "${JR:-}" ]] && extra+=(--jr "$JR")
 case "$arm" in
   base) out="$RUN_DIR/base/rep$r" ;;
   fixed) out="$RUN_DIR/fixed_m$m/rep$r"; extra+=(--fixed-tree "$RUN_DIR/base/rep$r") ;;

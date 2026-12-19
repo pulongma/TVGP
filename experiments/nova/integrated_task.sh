@@ -15,6 +15,7 @@ mkdir -p "$TVGP_CPP_CACHE"
 out="$RUN_DIR/rep$(printf '%03d' "$rep")"
 extra=()
 [[ -n "${DATA_TEMPLATE:-}" ]] && extra+=(--data-file "$(printf "$DATA_TEMPLATE" "$rep")")
+[[ -n "${JR:-}" ]] && extra+=(--jr "$JR")
 mkdir -p "$out"
 { hostname; grep -m1 'model name' /proc/cpuinfo; } > "$out/host.txt"
 cd "$SNAP"

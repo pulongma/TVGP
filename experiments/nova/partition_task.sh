@@ -15,6 +15,7 @@ mkdir -p "$TVGP_CPP_CACHE"
 r=$(printf '%03d' "$rep")
 out="$RUN_DIR/$method/rep$r"
 extra=()
+[[ -n "${JR:-}" ]] && extra+=(--jr "$JR")
 if [[ -n "${DATA_TEMPLATE:-}" ]]; then extra+=(--data-file "$(printf "$DATA_TEMPLATE" "$rep")")
 elif [[ "$MODE" == check ]]; then extra+=(--size 400,200); fi
 if [[ "$method" != global_vecchia ]]; then extra+=(--fixed-tree "$(printf "$BASE_TEMPLATE" "$rep")"); fi
