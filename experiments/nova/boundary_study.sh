@@ -6,8 +6,8 @@
 #     bash experiments/nova/boundary_study.sh check|full
 #
 # check analyses replication 1 and full replications 1-10, in one task. The inputs may still be
-# running when SBATCH_DEPENDENCY names their jobs. Run from an unmodified snapshot of this
-# repository; RUN_DIR may be set to choose the output.
+# running when SBATCH_DEPENDENCY names their jobs, which is passed to sbatch as --dependency.
+# Run from an unmodified snapshot of this repository; RUN_DIR may be set to choose the output.
 set -euo pipefail
 SNAP="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 MODE="${1:?Usage: boundary_study.sh check|full}"
@@ -23,8 +23,9 @@ RUN_DIR="${RUN_DIR:-/lustre/hdd/LAS/plma-lab/cye/tvgp_revision2/runs/boundary_${
 [[ ! -e "$RUN_DIR" ]] || { echo "Run already exists: $RUN_DIR" >&2; exit 1; }
 mkdir -p "$RUN_DIR/logs"
 export SNAP RUN_DIR EXPERIMENT TVGP_TEMPLATE ARMS DATA_TEMPLATE REPS
+dep=(); [[ -z "${SBATCH_DEPENDENCY:-}" ]] || dep=(--dependency="$SBATCH_DEPENDENCY")
 id=$(sbatch --parsable --export=ALL --no-requeue --cpus-per-task=2 --mem="${MEM:-4G}" \
-  --time="${WALLTIME:-$walltime}" --job-name="boundary-$EXPERIMENT" \
+  --time="${WALLTIME:-$walltime}" --job-name="boundary-$EXPERIMENT" ${dep[@]+"${dep[@]}"} \
   --output="$RUN_DIR/logs/boundary_%j.out" "$SNAP/experiments/nova/boundary_task.sh")
 printf 'job_id\n%s\n' "${id%%;*}" > "$RUN_DIR/jobs.csv"
 git -C "$SNAP" rev-parse HEAD > "$RUN_DIR/commit.txt"

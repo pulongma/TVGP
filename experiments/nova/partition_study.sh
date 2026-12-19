@@ -14,9 +14,9 @@
 # $BASE/rep%03d). METHODS lists the arms (default: global_vecchia shared_leaves
 # separate_leaves; shared_cov_leaves shares the covariance parameters but not the means and
 # variances). JR=a,b,g_min passes --jr a,b,g_min to experiments/run.R (the paper's fits use
-# JR=0.2,1,0). The fits may still be running when SBATCH_DEPENDENCY names their jobs. Run from
-# an unmodified snapshot of this repository; RUN_DIR may be set to choose the output, and
-# WALLTIME and MEM the resources of each task.
+# JR=0.2,1,0). The fits may still be running when SBATCH_DEPENDENCY names their jobs, which
+# is passed to sbatch as --dependency. Run from an unmodified snapshot of this repository;
+# RUN_DIR may be set to choose the output, and WALLTIME and MEM the resources of each task.
 set -euo pipefail
 SNAP="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 MODE="${1:?Usage: partition_study.sh check|full}"
@@ -45,6 +45,7 @@ mkdir -p "$RUN_DIR/logs"
 JR="${JR:-}"
 export SNAP RUN_DIR MODE EXPERIMENT BASE_TEMPLATE DATA_TEMPLATE JR
 common=(--parsable --export=ALL --no-requeue --cpus-per-task=4 --mem="${MEM:-6G}" --time="${WALLTIME:-$walltime}")
+[[ -z "${SBATCH_DEPENDENCY:-}" ]] || common+=(--dependency="$SBATCH_DEPENDENCY")
 task="$SNAP/experiments/nova/partition_task.sh"
 printf 'method,job_id\n' > "$RUN_DIR/jobs.csv"
 for method in ${METHODS:-global_vecchia shared_leaves separate_leaves}; do
