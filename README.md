@@ -105,8 +105,8 @@ repeats the same fit. The command writes `metrics.csv` (RMSE, CRPS, coverage and
 95% latent intervals, and fitting and prediction times) and `predictions.rds`, and for TVGP also
 `fitted_population.rds` and the SMC diagnostics, to `results/<experiment>/<method>/rep<NNN>/`
 (`<NNN>` = 001, …, 010; or `--out`). The paper reports means over the ten replications. Run all commands from the
-top folder of this repository. The option `--jr 0.2,1,0` in the commands of Sections 4.3 and 4.4 selects the
-jointly robust prior used for those fits (see Notes).
+top folder of this repository. The option `--jr 0.2,1,0`, where a command has it, selects the jointly robust prior
+on g > 0 used for that fit (see Notes).
 
 To check the setup, add `--size 400,100` to any `experiments/run.R` command, which fits 400
 training and predicts 100 test inputs. On 4 cores, `sim1 tvgp 1 --size 400,100` took
@@ -245,7 +245,7 @@ go to the default folders unless `--out` is given.
 | C.7.1, exact zeros | `Rscript experiments/run.R <zero30\|zero70\|noise70> <tvgp\|tgp> <rep>` | 60 fits | per fit: TVGP 0.2–0.3 min (16), TGP 2.0 min (2) |
 | C.8, semivariograms | none: `Rscript figures/figureS6.R` draws Figure S.6 from `data/` | | 2.4 min |
 | C.9, exact posterior | `Rscript sampler_comparison/exact.R sim1 --runs results/sampler_comparison --cores 16`, after the two-dimensional runs of Section 4.2 | 1 run | 5.1 min (16) |
-| C.13, integrated leaf parameters | `Rscript experiments/run.R ns10_axis integrated <rep> --fixed-tree results/ns10_axis/tvgp/rep<NNN> --draws 100 --cores 8` and `Rscript experiments/run.R storm_full integrated <rep> --fixed-tree results/storm_full/tvgp/rep<NNN> --draws 50 --cores 8`, after the TVGP fits of Figure 4 and Table 3 | 20 runs | 16.5 min (`ns10_axis`) and 64 min (`storm_full`) per run (8) |
+| C.13, integrated leaf parameters | `Rscript experiments/run.R ns10_axis integrated <rep> --fixed-tree results/ns10_axis/tvgp/rep<NNN> --draws 100 --cores 8 --jr 0.2,1,0` and `Rscript experiments/run.R storm_full integrated <rep> --fixed-tree results/storm_full/tvgp/rep<NNN> --draws 50 --cores 8`, after the TVGP fits of Figure 4 and Table 3 | 20 runs | 12.7 min (`ns10_axis`) and 64 min (`storm_full`) per run (8) |
 
 **Supplement B.1, starting values of the storm-surge leaf fits**, after the TVGP fits of
 Section 5:
@@ -268,27 +268,27 @@ Re-optimizing the leaves of one fit takes 1.8 minutes with 10,000 training runs 
 with 50,649, and rescoring takes 0.5 and 3.4 minutes (8 cores).
 
 **Supplement C.10–C.12, fixed trees, conditioning sets near splits, and the conditioning-set
-size**, after the TVGP fits of Supplement C.3 (`smooth2d tvgp`):
+size**, after the TVGP fits of Section 4.3 (`ablation_n2000 tvgp`, the m = 30 fit) and of
+Supplement C.3 (`smooth2d tvgp`):
 
 ```bash
 for rep in $(seq 1 10); do
   r=$(printf 'rep%03d' $rep)
-  # C.12: the m = 30 fit, refits on its trees (m = 15, 30, 60), fits that learn the trees again
-  Rscript experiments/run.R ablation_n2000 tvgp $rep --m 30 --min-leaf 30 --cores 4
+  # C.12: refits on the trees of the m = 30 fit (m = 15, 30, 60), fits that learn the trees again
   for m in 15 30 60; do
-    Rscript experiments/run.R ablation_n2000 tvgp $rep --m $m --min-leaf 30 --cores 4 \
+    Rscript experiments/run.R ablation_n2000 tvgp $rep --m $m --min-leaf 30 --cores 4 --jr 0.2,1,0 \
       --fixed-tree results/ablation_n2000/tvgp/$r
   done
   for m in 15 60; do
-    Rscript experiments/run.R ablation_n2000 tvgp $rep --m $m --min-leaf 30 --cores 4
+    Rscript experiments/run.R ablation_n2000 tvgp $rep --m $m --min-leaf 30 --cores 4 --jr 0.2,1,0
   done
   # C.11: fixed partitions on the highest-weight tree of the m = 30 fit and of the C.3 fit
   for ex in ablation_n2000 smooth2d; do
     for arm in shared_leaves shared_cov_leaves separate_leaves; do
-      Rscript experiments/run.R $ex $arm $rep --m 30 --min-leaf 30 --cores 4 \
+      Rscript experiments/run.R $ex $arm $rep --m 30 --min-leaf 30 --cores 4 --jr 0.2,1,0 \
         --fixed-tree results/$ex/tvgp/$r
     done
-    Rscript experiments/run.R $ex global_vecchia $rep --m 30 --min-leaf 30 --cores 4
+    Rscript experiments/run.R $ex global_vecchia $rep --m 30 --min-leaf 30 --cores 4 --jr 0.2,1,0
   done
 done
 # C.10: conditioning sets and prediction errors near the splits (Figure S.7)
@@ -299,17 +299,19 @@ done
 python3 figures/figureS7.py results/boundary
 ```
 
-Per fit (4 cores), the m = 30 fit takes 2.4 minutes, a refit on its trees 0.6 minutes, the fits
-that learn the trees again 1.5 (m = 15) and 5.6 minutes (m = 60), and a fixed-partition fit 0.5
-to 1.0 minutes; `boundary.R` takes 2.6 and 0.9 minutes for the two examples (2 cores). C.10–C.12
-take about 3 hours on one machine.
+Per fit (4 cores), a refit on the trees of the m = 30 fit takes 0.6 minutes, the fits that learn
+the trees again 1.5 (m = 15) and 5.9 minutes (m = 60), and a fixed-partition fit 0.5 to 0.6
+minutes; `boundary.R` takes 2.4 and 0.9 minutes for the two examples (2 cores). C.10–C.12 take
+about 2.3 hours on one machine.
 
 ### Slurm scripts
 
 The scripts in `experiments/nova/` submitted the analyses of Supplementary Sections B.1, B.6, and
 C.9–C.13 as Slurm job arrays, one task per fit. Their default output paths and modules are those
 of the cluster used for the paper. Each script records the commit, the inputs, and the job IDs of
-its run, and its header lists the inputs.
+its run, and its header lists the inputs. `m_study.sh`, `partition_study.sh`, and
+`integrated_study.sh` pass `JR` to `--jr`; the runs of Supplementary Sections C.10–C.12 and of the
+10-dimensional part of C.13 used `JR=0.2,1,0`.
 
 The storm-surge settings of TVGP (inverse-gamma covariance priors, at most twelve split rules
 per node, parent warm starts, and the optimizer tolerances of Supplementary Section B.1) are set
@@ -349,10 +351,12 @@ the same figures up to small shifts of the text.
 - The data-generating functions reproduce the paper's designs exactly; responses agree up to
   floating-point rounding across platforms. The storm-surge training and test sets built from
   `data/` are identical to those of the paper's runs.
-- The fits of Sections 4.3–4.4 and Supplementary Sections C.2–C.4 used the jointly robust prior
-  on g > 0, which `--jr 0.2,1,0` selects. Without this option, g is bounded below by 10^-6, as in
-  Section 4.2 and the other supplementary experiments. Reruns of the commands of Sections 4.3
-  and 4.4 reproduced the paper's TVGP scores to within 2e-7; without the option, the
+- The fits of Sections 4.3–4.4, of Supplementary Sections C.2–C.4 and C.10–C.12, and of the
+  10-dimensional part of C.13 used the jointly robust prior on g > 0, which `--jr 0.2,1,0`
+  selects. Without this option, g is bounded below by 10^-6, as in Section 4.2 and Supplementary
+  Sections B.6, C.7.1, and C.9; Supplementary Section C.5 sets the bound with the third value of
+  `--jr`. The storm-surge fits use inverse-gamma priors on g > 0. Reruns of the commands of
+  Sections 4.3 and 4.4 reproduced the paper's TVGP scores to within 2e-7; without the option, the
   10-dimensional coverage changes in the third digit.
 - Reruns of the Section 5 commands from `data/` reproduced the TVGP, SVecchia, and laGP scores
   of Table 3 exactly and the JGP scores to the third decimal place.
